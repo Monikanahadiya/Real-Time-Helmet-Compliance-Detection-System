@@ -1,273 +1,509 @@
-# 🪖 Real-Time Traffic Violation Detection System (YOLOv8, Supervision & FastAPI)
+# Real-Time Helmet Compliance Detection System
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B%20CUDA-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org)
-[![YOLOv8](https://img.shields.io/badge/YOLOv8-Ultralytics-00FFFF?style=for-the-badge&logo=yolo&logoColor=black)](https://ultralytics.com)
-[![Supervision](https://img.shields.io/badge/Roboflow-Supervision-6706CE?style=for-the-badge)](https://supervision.roboflow.com)
-[![FastAPI](https://img.shields.io/badge/FastAPI-Web%20Dashboard-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![YOLOv8](https://img.shields.io/badge/YOLOv8-Ultralytics-00FFFF?style=flat-square)](https://docs.ultralytics.com/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Web%20Application-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![OpenCV](https://img.shields.io/badge/OpenCV-Computer%20Vision-5C3EE8?style=flat-square&logo=opencv&logoColor=white)](https://opencv.org/)
 
-An end-to-end deep learning computer vision system designed to detect whether two-wheeler riders are wearing protective helmets (**`With Helmet`**) or committing a traffic safety violation (**`Without Helmet`**) in real time—complete with dataset engineering, YOLOv8n fine-tuning, head-to-head model benchmarking, and a full-stack **FastAPI** web dashboard.
+An end-to-end computer vision system that detects whether two-wheeler riders are wearing helmets in traffic images and videos. The project includes dataset preprocessing, YOLOv8n fine-tuning, evaluation on unseen data, model benchmarking, and a FastAPI-based inference application.
 
----
-
-## 📌 Table of Contents
-
-- [Overview](#-overview)
-- [System Architecture](#-system-architecture)
-- [Dataset Engineering (`split_data.ipynb`)](#-dataset-engineering-split_dataipynb)
-- [Experimental Results & Benchmarks](#-experimental-results--benchmarks)
-- [Head-to-Head Model Comparison (`compare.ipynb`)](#-head-to-head-model-comparison-compareipynb)
-- [Web Dashboard (`app.py`)](#-web-dashboard-apppy)
-- [Repository File Structure](#-repository-file-structure)
-- [Installation & Setup](#-installation--setup)
-- [Notebook & Script Pipeline](#-notebook--script-pipeline)
-- [Documentation & Presentation Assets](#-documentation--presentation-assets)
-- [Troubleshooting & Windows Optimization](#-troubleshooting--windows-optimization)
+> **Project status:** The application currently runs locally and has not yet been deployed to a public server.
 
 ---
 
-## 📌 Overview
+## Table of Contents
 
-Riding two-wheelers without protective helmets is a leading cause of urban road fatalities. This project automates traffic safety monitoring and violation logging:
-
-* **High-Accuracy Dual-Class Detection**: Distinguishes compliant riders (**`With Helmet`**, Green) from violators (**`Without Helmet`**, Red) across dense, multi-rider traffic scenes.
-* **Rigorous Benchmarking**: Empirically compares our custom fine-tuned model (`saved_models/best.pt`) against an off-the-shelf pretrained model (`saved_models/helmet_detection_model.pt`) using direct ground-truth IoU matching and a 100-point decision matrix.
-* **Full-Stack Web Dashboard (`app.py`)**: FastAPI application supporting static image uploads, sample galleries, remote image URLs, video uploads, live webcam frames, YouTube stream extraction (`yt-dlp`), runtime model hot-swapping, and CSV audit-history export.
+- [Overview](#overview)
+- [Key Features](#key-features)
+- [System Workflow](#system-workflow)
+- [Dataset](#dataset)
+- [Model Training](#model-training)
+- [Evaluation Results](#evaluation-results)
+- [Model Comparison](#model-comparison)
+- [Web Application](#web-application)
+- [Technology Stack](#technology-stack)
+- [Repository Structure](#repository-structure)
+- [Installation](#installation)
+- [Running the Application](#running-the-application)
+- [Running the Project Pipeline](#running-the-project-pipeline)
+- [Limitations and Future Scope](#limitations-and-future-scope)
+- [Contributors](#contributors)
+- [Contact](#contact)
 
 ---
 
-## 🧠 System Architecture
+## Overview
+
+Manual monitoring of helmet compliance across traffic footage is time-consuming and difficult to scale. This project uses deep learning and computer vision to identify helmet usage automatically.
+
+The system performs two-class object detection:
+
+- **With Helmet:** Rider detected wearing a helmet
+- **Without Helmet:** Rider detected without a helmet
+
+Each prediction contains:
+
+- A bounding box
+- Predicted class
+- Confidence score
+- Colour-coded visual annotation
+
+The custom YOLOv8n model is integrated with a FastAPI application that supports inference across images, videos, webcam frames, remote image URLs, and YouTube inputs.
+
+---
+
+## Key Features
+
+- Two-class helmet compliance detection
+- YOLOv8n transfer learning and fine-tuning
+- Pascal VOC to YOLO annotation conversion
+- Separate training, validation, and testing datasets
+- Evaluation using precision, recall, F1-score, and mAP
+- Custom model versus pretrained model benchmarking
+- Image, video, webcam, URL, and YouTube inference
+- Runtime model switching
+- Detection history and CSV export
+- CPU and GPU-compatible inference
+- Local FastAPI web interface
+
+---
+
+## System Workflow
 
 ```text
-                       Traffic Image / Video / Webcam / YouTube Stream
-                                             │
-                                             ▼
-                    ┌────────────────────────────────────────────────┐
-                    │     YOLOv8n Object Detector (best.pt)          │
-                    │     5.95 MB  |  3,011,238 Parameters           │
-                    └────────────────────────┬───────────────────────┘
-                                             │
-                    ┌────────────────────────┴───────────────────────┐
-                    │                                                │
-                    ▼                                                ▼
-          🟢 With Helmet (Safe)                      🚨 Without Helmet (Violation)
-          - Class 0                                  - Class 1
-          - Confidence Score                         - Confidence Score
-          - Spatial Box [x1, y1, x2, y2]             - Spatial Box [x1, y1, x2, y2]
-                    │                                                │
-                    └────────────────────────┬───────────────────────┘
-                                             │
-                                             ▼
-                          FastAPI Dashboard & Audit Engine (`app.py`):
-                          - Color-Coded Bounding Box HUD & Live Counts
-                          - Runtime Model Switcher (Custom vs Pretrained)
-                          - Detection History & CSV Report Export
+Raw Images and Pascal VOC Annotations
+                  |
+                  v
+       Annotation Conversion
+         Pascal VOC -> YOLO
+                  |
+                  v
+     Train / Validation / Test Split
+           80% / 10% / 10%
+                  |
+                  v
+       YOLOv8n Model Fine-Tuning
+                  |
+                  v
+      Evaluation on Unseen Test Data
+                  |
+                  v
+  Custom vs Pretrained Model Comparison
+                  |
+                  v
+     FastAPI Inference Application
+                  |
+                  v
+ Image / Video / Webcam / URL / YouTube
 ```
 
 ---
 
-## 📂 Dataset Engineering (`split_data.ipynb`)
+## Dataset
 
-The raw dataset originates from **Pascal VOC XML** annotations and is transformed into normalized **YOLO** format via `supervision`:
+The dataset contains **764 annotated traffic images** with Pascal VOC XML annotations.
 
-1. **Raw Source (`data/`)**:
-   * Total Images: **764** road images (`data/images/`)
-   * Annotations: **764** Pascal VOC XML files (`data/annotations/`)
-2. **YOLO Splits (`HelmetDataset/`)**:
-   * **Train Split (80%)**: **611** images (`HelmetDataset/train/`)
-   * **Validation Split (10%)**: **76** images (`HelmetDataset/val/`)
-   * **Test Split (10%)**: **77** images (`HelmetDataset/test/`)
-3. **Classes (`nc: 2`)**:
-   * `0`: **`With Helmet`**
-   * `1`: **`Without Helmet`**
+### Dataset Split
 
-Configuration (`HelmetDataset/data.yaml`):
-```yaml
-path: C:/.../HelmetDataset
-train: train/images
-val: val/images
-test: test/images
-nc: 2
-names:
-- With Helmet
-- Without Helmet
-```
+| Split | Images | Purpose |
+|---|---:|---|
+| Training | 611 | Model learning |
+| Validation | 76 | Hyperparameter monitoring and model selection |
+| Testing | 77 | Final evaluation on unseen data |
+| **Total** | **764** | — |
 
-![Dataset Label Distribution](docs/assets/dataset-labels.jpg)
+### Classes
 
----
+| Class ID | Class |
+|---:|---|
+| 0 | With Helmet |
+| 1 | Without Helmet |
 
-## 📊 Experimental Results & Benchmarks
+The `split_data.ipynb` notebook performs the following operations:
 
-### 1. Training Telemetry (`train_model.ipynb` — 30 Epochs, GPU CUDA, `imgsz=640`, `batch=16`)
-* **Peak Validation mAP@50 (Epoch 26):** **`87.54%`** | **mAP@50-95:** **`54.70%`**
-* **Peak Validation Precision (Epoch 28):** **`84.73%`**
-* **Total GPU Training Time (30 Epochs):** **`214.62 seconds`** (~3.6 minutes)
-
-![Training Curves](docs/assets/training-results.png)
-
-### 2. Unseen Test Set Evaluation (`test_model.ipynb` — `model.val(split='test')`)
-Evaluated on **76 valid test images** (**136 ground-truth instances**; 1 corrupt label `BikesHelmets444.png` is automatically skipped by Ultralytics):
-
-| Evaluation Split | Class | Images | Instances | Precision (P) | Recall (R) | F1-Score | mAP@50 | mAP@50-95 |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Test (Unseen)** | **All Classes** | **76** | **136** | **91.28%** | **90.14%** | **90.71%** | **94.90%** | **64.98%** |
-| Test (Unseen) | `With Helmet` | 61 | 102 | 89.17% | **97.06%** | 92.94% | **97.48%** | 70.90% |
-| Test (Unseen) | `Without Helmet` | 19 | 34 | **93.40%** | 83.23% | 88.02% | **92.32%** | 59.00% |
-
-* **CPU Inference Speed (Intel Core i5-13420H):** `1.7 ms` preprocess + `44.6 ms` inference + `0.4 ms` postprocess (~21 FPS on CPU; >100 FPS on NVIDIA RTX GPU).
-
-![Validation Predictions](docs/assets/validation-predictions.jpg)
+1. Loads images and Pascal VOC XML annotations.
+2. Converts bounding boxes into normalized YOLO format.
+3. Divides the dataset into training, validation, and testing subsets.
+4. Generates the required YOLO directory structure.
+5. Creates the `data.yaml` configuration file.
 
 ---
 
-## 🥊 Head-to-Head Model Comparison (`compare.ipynb`)
+## Model Training
 
-`compare.ipynb` benchmarks **Model A (Custom Trained: `saved_models/best.pt`)** against **Model B (Pretrained: `saved_models/helmet_detection_model.pt`)** across **all 77 test images (139 ground-truth instances)** at `conf=0.25` and `IoU >= 0.50`:
+The system uses **YOLOv8 Nano**, a lightweight object-detection model suitable for real-time applications.
 
-| Metric | Model A: Custom (`best.pt`) | Model B: Pretrained (`helmet_detection_model.pt`) | Winner |
-| :--- | :---: | :---: | :---: |
-| **Model Size / Parameters** | `5.95 MB` / `3,011,238` | `5.96 MB` / `3,011,238` | Tie |
-| **CPU Latency / Throughput** | **52.62 ms** (**19.0 FPS**) | 60.24 ms (16.6 FPS) | **Model A** |
-| **Overall Precision** | 82.32% | **82.50%** | Model B |
-| **Overall Recall** | **97.12%** (135 TP, 4 FN) | 94.96% (132 TP, 7 FN) | **Model A** |
-| **Overall F1-Score** | **89.11%** | 88.29% | **Model A** |
-| **Mean IoU (Box Overlap)** | 83.81% | **85.48%** | Model B |
-| **`With Helmet` F1 (102 GT)** | 89.4% (P: 81.5%, R: 99.0%) | **90.4%** (P: 84.6%, R: 97.1%) | Model B |
-| **`Without Helmet` F1 (37 GT)** | **88.3%** (P: 85.0%, R: 91.9%) | 82.5% (P: 76.7%, R: 89.2%) | **Model A (+5.8%)** |
-| **100-Point Decision Matrix** | **65.0 / 100** | 35.0 / 100 | **Model A** 🏆 |
+### Training Configuration
 
-> **Key Insight:** While the pretrained model has slightly higher average confidence (`0.7439` vs. `0.7117` in `compre.py`), our custom fine-tuned model (`best.pt`) achieves **97.12% overall recall**, **43% fewer missed targets**, and a **+5.8% F1-score advantage** on the critical **`Without Helmet`** violator class.
+| Parameter | Value |
+|---|---|
+| Base model | YOLOv8n |
+| Input resolution | 640 × 640 |
+| Batch size | 16 |
+| Early-stopping patience | 10 |
+| Model parameters | Approximately 3.01 million |
+| Model size | Approximately 5.95 MB |
+| Framework | PyTorch and Ultralytics |
 
----
+Transfer learning was used by fine-tuning pretrained YOLOv8n weights on the helmet-compliance dataset.
 
-## 🌐 Web Dashboard (`app.py`)
+YOLOv8n was selected because it provides a useful balance between:
 
-The project includes a full-stack **FastAPI** surveillance web application (`app.py`) powered by **Uvicorn**:
-
-* **Multi-Source Inference**:
-  * Upload static images (`POST /predict`) or select from built-in test samples (`POST /predict_sample`).
-  * Analyze remote image URLs (`POST /predict_url`).
-  * Process uploaded video files (`POST /predict_video_upload`).
-  * Extract and detect frames from YouTube videos/streams via `yt-dlp` (`POST /predict_youtube`).
-  * Real-time webcam frame detection (`POST /detect_webcam_frame`).
-* **Runtime Model Switching**: Toggle seamlessly between `best.pt` and `helmet_detection_model.pt` via `/get_models` and `/switch_model`.
-* **Audit Logging**: Inspect detection history (`/detection_history`), clear logs (`/clear_history`), or download records (`/export_history_csv`).
-
-### Launch the Web Dashboard
-```bash
-python app.py
-# Or using uvicorn directly:
-uvicorn app:app --host 0.0.0.0 --port 8000 --reload
-```
-Then open `http://localhost:8000` in your browser.
+- Detection accuracy
+- Inference speed
+- Model size
+- Hardware requirements
+- Suitability for real-time processing
 
 ---
 
-## 📂 Repository File Structure
+## Evaluation Results
+
+The model was evaluated using Ultralytics validation on the unseen test split.
+
+One corrupted annotation was automatically skipped during evaluation, resulting in **76 valid test images and 136 ground-truth instances**.
+
+### Overall Test Performance
+
+| Metric | Result |
+|---|---:|
+| Precision | **91.28%** |
+| Recall | **90.14%** |
+| F1-score | **90.71%** |
+| mAP@50 | **94.90%** |
+| mAP@50–95 | **64.98%** |
+| Approximate CPU throughput | **19–21 FPS** |
+
+> `mAP@50` represents mean average precision at an Intersection over Union threshold of 0.50. It should not be interpreted as conventional classification accuracy.
+
+### Class-Level Performance
+
+| Class | Precision | Recall | F1-score | mAP@50 |
+|---|---:|---:|---:|---:|
+| With Helmet | 89.17% | 97.06% | 92.94% | 97.48% |
+| Without Helmet | 93.40% | 83.23% | 88.02% | 92.32% |
+
+These results indicate that the model performs strongly across both helmet-compliance classes while remaining lightweight enough for near-real-time CPU inference.
+
+---
+
+## Model Comparison
+
+The custom fine-tuned model was compared with an externally pretrained helmet-detection model using the same test images and evaluation settings.
+
+| Metric | Custom Model | Pretrained Model |
+|---|---:|---:|
+| Model size | 5.95 MB | 5.96 MB |
+| CPU throughput | **19.0 FPS** | 16.6 FPS |
+| Overall precision | 82.32% | **82.50%** |
+| Overall recall | **97.12%** | 94.96% |
+| Overall F1-score | **89.11%** | 88.29% |
+| Mean IoU | 83.81% | **85.48%** |
+| Without Helmet F1-score | **88.31%** | 82.50% |
+| Missed detections | **4** | 7 |
+
+The custom model achieved:
+
+- Higher overall recall
+- Fewer missed detections
+- Faster CPU inference
+- A **5.81 percentage-point improvement** in F1-score for the `Without Helmet` class
+
+This comparison demonstrates the value of fine-tuning the model on traffic scenes relevant to the target use case.
+
+---
+
+## Web Application
+
+The project includes a FastAPI-based web application implemented in `app.py`.
+
+### Supported Inputs
+
+- Uploaded images
+- Sample images
+- Remote image URLs
+- Uploaded videos
+- Webcam frames
+- YouTube videos and streams
+
+### Application Features
+
+- Colour-coded detection boxes
+- Helmet-compliance counts
+- Prediction confidence scores
+- Custom and pretrained model switching
+- Detection-history tracking
+- CSV report export
+- Model and system information
+- Local browser-based interface
+
+The application currently runs locally at:
 
 ```text
-Traffic-Violation-Detection-Deep-Learning/
-│
-├── saved_models/                         # Production model weights
-│   ├── best.pt                           # Custom fine-tuned YOLOv8n model (5.95 MB)
-│   └── helmet_detection_model.pt         # Pretrained comparison model (5.96 MB)
-│
-├── data/                                 # Raw Pascal VOC dataset (gitignored)
-│   ├── images/                           # 764 original road images
-│   └── annotations/                      # 764 Pascal VOC XML files
-│
-├── HelmetDataset/                        # Processed YOLO dataset splits (gitignored)
-│   ├── train/                            # 611 training images & txt labels
-│   ├── val/                              # 76 validation images & txt labels
-│   ├── test/                             # 77 test images & txt labels
-│   └── data.yaml                         # Ultralytics dataset configuration
-│
-├── runs/detect/                          # Training & validation artifacts (gitignored)
-│   ├── train/                            # Loss curves, results.csv, args.yaml, weights
-│   └── val*/                             # Confusion matrices, PR/F1 curves, batch preds
-│
-├── docs/                                 # Reports, presentation & visual assets
-│   ├── assets/                           # Embedded charts & sample prediction images
-│   ├── Helmet_Violation_Detection.pptx   # Project presentation slides
-│   ├── Project report.md                 # Full written project report
-│   ├── Project report.docx               # Word format report
-│   └── Project Report .pdf               # PDF format report
-│
-├── split_data.ipynb                      # Step 1: VOC -> YOLO conversion & 80/10/10 split
-├── train_model.ipynb                     # Step 2: YOLOv8n training & checkpoint export
-├── test_model.ipynb                      # Step 3: Unseen test evaluation, metrics & plots
-├── compare.ipynb                         # Step 4: 8-dimension benchmark & 100-pt scorecard
-├── compre.py                             # Standalone CLI model comparison script
-├── app.py                                # Step 5: FastAPI surveillance web dashboard
-├── EXP.md                                # Deep-dive technical & mathematical reference
-├── ppt.md                                # Slide-by-slide PPT content & speaker notes
-├── requirements.txt                      # Python package dependencies
-├── .gitignore                            # Git exclusion rules
-└── README.md                             # Project documentation
+http://localhost:8000
 ```
 
 ---
 
-## 🚀 Installation & Setup
+## Technology Stack
 
-### 1. Clone & Navigate to Repository
-```bash
-git clone https://github.com/NishantRajora/Traffic-Violation-Detection-Deep-Learning.git
-cd Traffic-Violation-Detection-Deep-Learning
+### Core Technologies
+
+- Python
+- YOLOv8
+- PyTorch
+- Ultralytics
+- OpenCV
+- FastAPI
+- Uvicorn
+- Supervision
+
+### Data and Visualisation
+
+- NumPy
+- Pandas
+- Matplotlib
+- Pillow
+
+### Additional Tools
+
+- Jupyter Notebook
+- yt-dlp
+- Git
+- GitHub
+
+---
+
+## Repository Structure
+
+```text
+Real-Time-Helmet-Compliance-Detection/
+│
+├── saved_models/
+│   ├── best.pt
+│   └── helmet_detection_model.pt
+│
+├── data/
+│   ├── images/
+│   └── annotations/
+│
+├── HelmetDataset/
+│   ├── train/
+│   ├── val/
+│   ├── test/
+│   └── data.yaml
+│
+├── docs/
+│   ├── assets/
+│   └── Helmet_Violation_Detection.pptx
+│
+├── split_data.ipynb
+├── train_model.ipynb
+├── test_model.ipynb
+├── compare.ipynb
+├── compre.py
+├── app.py
+├── EXP.md
+├── requirements.txt
+├── .gitignore
+└── README.md
 ```
 
-### 2. Install Dependencies
+> The raw dataset, processed dataset, training outputs, and large generated files may be excluded from GitHub through `.gitignore`.
+
+---
+
+## Installation
+
+### 1. Clone the Repository
+
 ```bash
+git clone YOUR_REPOSITORY_URL
+cd Real-Time-Helmet-Compliance-Detection
+```
+
+Replace `YOUR_REPOSITORY_URL` with the URL of this repository.
+
+### 2. Create a Virtual Environment
+
+#### Windows
+
+```bash
+python -m venv venv
+venv\Scripts\activate
+```
+
+#### macOS or Linux
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+```
+
+### 3. Install Dependencies
+
+```bash
+pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
----
+### 4. Verify Model Weights
 
-## 📓 Notebook & Script Pipeline
+Ensure that the required model files are available:
 
-Run the workflow in order:
-
-1. **`split_data.ipynb`**:
-   * Reads Pascal VOC XMLs from `data/` using `supervision`.
-   * Splits dataset into **Train (80%)**, **Validation (10%)**, and **Test (10%)**.
-   * Exports normalized YOLO labels to `HelmetDataset/` and writes `HelmetDataset/data.yaml` using `.as_posix()` paths.
-2. **`train_model.ipynb`**:
-   * Configures CUDA device & Windows OpenMP flags.
-   * Fine-tunes `yolov8n.pt` on `HelmetDataset/data.yaml` (`imgsz=640`, `batch=16`, early stopping `patience=10`).
-   * Exports the best checkpoint to `saved_models/best.pt`.
-3. **`test_model.ipynb`**:
-   * Evaluates `saved_models/best.pt` on the unseen test split (`model.val(split='test')`).
-   * Prints overall accuracy (`mAP@50`, `mAP@50-95`, Precision, Recall, F1), per-class breakdown, inference speed, and plots `confusion_matrix.png`, `BoxPR_curve.png`, and `BoxF1_curve.png`.
-   * Displays a $3 \times 3$ visual inference grid on random test samples.
-4. **`compare.ipynb` & `compre.py`**:
-   * Benchmarks `best.pt` against `helmet_detection_model.pt` on latency, direct IoU matching, per-class enforcement metrics, and a 100-point decision matrix.
-   * Run CLI comparison anytime via:
-     ```bash
-     python compre.py
-     ```
-5. **`app.py`**:
-   * Launches the FastAPI web dashboard for real-time image, video, YouTube, and webcam inference.
-
----
-
-## 📚 Documentation & Presentation Assets
-
-* **[`EXP.md`](EXP.md)** — Detailed technical reference covering the data flow, mathematical definitions of all metrics (IoU, Precision, Recall, F1, mAP, CIoU/BCE/DFL losses), and full experimental results.
-* **[`ppt.md`](ppt.md)** — Complete 16-slide presentation outline with speaker notes and image placement guides.
-* **[`docs/Project report.md`](docs/Project%20report.md)** — Formal project report (also available as PDF and DOCX in `docs/`).
-* **[`docs/Helmet_Violation_Detection.pptx`](docs/Helmet_Violation_Detection.pptx)** — PowerPoint presentation deck.
-
----
-
-## 🔧 Troubleshooting & Windows Optimization
-
-### OpenMP Duplicate Runtime Conflict (`libiomp5md.dll`)
-On Windows environments with multiple OpenMP runtimes (e.g., PyTorch + Conda), `train_model.ipynb` includes:
-```python
-import os
-os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
+```text
+saved_models/best.pt
+saved_models/helmet_detection_model.pt
 ```
 
-### Windows Backslash Path Errors in `data.yaml`
-`split_data.ipynb` uses `FINAL_DIR.as_posix()` so `HelmetDataset/data.yaml` always uses forward slashes (`/`) and avoids Python string-escape errors.
+---
+
+## Running the Application
+
+### Option 1: Run with Python
+
+```bash
+python app.py
+```
+
+### Option 2: Run with Uvicorn
+
+```bash
+uvicorn app:app --host 0.0.0.0 --port 8000 --reload
+```
+
+Open the following URL in your browser:
+
+```text
+http://localhost:8000
+```
+
+---
+
+## Running the Project Pipeline
+
+The notebooks should be executed in the following order:
+
+### 1. Prepare the Dataset
+
+```text
+split_data.ipynb
+```
+
+This notebook:
+
+- Reads Pascal VOC annotations
+- Converts annotations into YOLO format
+- Creates the 80/10/10 dataset split
+- Generates `data.yaml`
+
+### 2. Train the Model
+
+```text
+train_model.ipynb
+```
+
+This notebook:
+
+- Loads pretrained YOLOv8n weights
+- Fine-tunes the model on the helmet dataset
+- Monitors validation performance
+- Saves the best-performing checkpoint
+
+### 3. Evaluate the Model
+
+```text
+test_model.ipynb
+```
+
+This notebook:
+
+- Evaluates the custom model on unseen test data
+- Calculates precision, recall, F1-score, and mAP
+- Reports per-class performance
+- Measures inference latency
+- Generates evaluation visualisations
+
+### 4. Compare Models
+
+```text
+compare.ipynb
+```
+
+or:
+
+```bash
+python compre.py
+```
+
+This stage compares the custom model with the pretrained model using:
+
+- Precision
+- Recall
+- F1-score
+- IoU
+- Inference latency
+- Per-class detection performance
+
+### 5. Launch the Application
+
+```bash
+python app.py
+```
+
+---
+
+## Limitations and Future Scope
+
+### Current Limitations
+
+- The system currently detects only helmet compliance.
+- It does not identify vehicle registration numbers.
+- Detection quality may decrease under severe occlusion, poor lighting, or motion blur.
+- The application is currently executed locally rather than through a public deployment.
+- Detection history is maintained in application memory and is not stored in a persistent database.
+
+### Planned Improvements
+
+- Add automatic number-plate recognition
+- Detect additional violations such as overloading and triple riding
+- Add persistent database storage
+- Implement user authentication and role-based access
+- Deploy the application on a cloud platform
+- Introduce Docker-based containerisation
+- Add automated testing and CI/CD
+- Optimise inference using ONNX or TensorRT
+- Support continuous CCTV and RTSP streams
+
+---
+
+## Responsible Use
+
+This project is an educational computer-vision prototype. Model predictions should not be used as the sole basis for legal penalties or automated enforcement without human verification, appropriate testing, and compliance with applicable laws and privacy requirements.
+
+---
+
+## Contributors
+
+This project was developed as a team academic project by:
+
+- **Monika**
+- **Nishant Rajora**
+- **Palak Kansal**
+
+---
+
+## Contact
+
+### Monika Nahadiya
+
+- **LinkedIn:** [Connect with me on LinkedIn](https://www.linkedin.com/in/monika-nahadiya-a99558289/)
+
+If you found this project useful, consider giving the repository a star.
+
+---
+
+<p align="center">
+  Developed with Python, YOLOv8, OpenCV and FastAPI
+</p>
