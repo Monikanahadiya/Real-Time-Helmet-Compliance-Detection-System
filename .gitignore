@@ -1,0 +1,23 @@
+# Dataset and Run Artifacts
+data/
+HelmetDataset/
+output/
+runs/
+
+# Pretrained Base Checkpoints
+yolov8n.pt
+yolo26n.pt
+yolo11n.pt
+yolo11n-cls.pt
+
+# Python caches
+__pycache__/
+*.pyc
+*.cache
+
+# IDE and OS files
+.vscode/
+.idea/
+.ipynb_checkpoints/
+
+
